@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calendario dell'Avvento</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 16px;
+    display: flex; justify-content: center; align-items: flex-start;
+    background: #0d2233; font-family: system-ui, sans-serif;
+  }
+  .contenitore { position: relative; width: 100%; max-width: 560px; }
+  .base {
+    display: block; width: 100%; height: auto; border-radius: 8px;
+    user-select: none; -webkit-user-drag: none;
+  }
+
+  /* Caselle trasparenti posizionate sopra l'immagine */
+  .casella {
+    position: absolute; padding: 0; border: 0; border-radius: 6px;
+    background: transparent; cursor: pointer;
+    transition: background .2s, box-shadow .2s;
+  }
+  .casella:hover, .casella:focus-visible {
+    background: rgba(255, 230, 120, .18);
+    box-shadow: 0 0 0 2px rgba(255, 230, 120, .85);
+    outline: none;
+  }
+  .casella.aperta { background: rgba(0, 0, 0, .45); }
+  .casella.aperta::after {
+    content: "✓"; position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: clamp(16px, 3vw, 28px); font-weight: bold;
+    text-shadow: 0 1px 3px #000;
+  }
+  .casella.bloccata { cursor: not-allowed; background: rgba(0, 0, 0, .3); }
+  .casella.contorno { outline: 1px solid red; background: rgba(255, 0, 0, .15); }
+
+  #avviso {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    background: #fff; color: #0d2233; padding: 10px 20px; border-radius: 999px;
+    font-size: .95rem; opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #avviso.mostra { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="contenitore" id="contenitore">
+  <img class="base" src="calendario_base.jpg" alt="Calendario dell'Avvento 1-24 dicembre">
+</div>
+
+<div id="avviso" role="status"></div>
+
+<script>
+/* ==========================================================================
+   ✏️  AREA DA MODIFICARE: link delle 24 caselle.
+   Scrivi il link tra le virgolette, es:  1: "https://esempio.it",
+   Lascia "" per le caselle senza link.
+   ========================================================================== */
+const LINK = {
+  1:  "",  2:  "",  3:  "",  4:  "",  5:  "",  6:  "",
+  7:  "",  8:  "",  9:  "",  10: "",  11: "",  12: "",
+  13: "",  14: "",  15: "",  16: "",  17: "",  18: "",
+  19: "",  20: "",  21: "",  22: "",  23: "",  24: "",
+};
+
+/* ==========================================================================
+   📐  POSIZIONI delle caselle sopra l'immagine, in percentuale:
+   [sinistra, alto, larghezza, altezza]
+   Se una casella non cade esattamente sul suo riquadro, ritocca i numeri qui.
+   ========================================================================== */
+const POSIZIONE = {
+  1:  [44.3, 23.4, 11.3, 8.1],
+  2:  [38.0, 32.6, 11.5, 8.1],
+  3:  [50.6, 32.6, 11.5, 8.1],
+  4:  [31.7, 41.7, 11.5, 8.1],
+  5:  [44.3, 41.7, 11.5, 8.1],
+  6:  [56.9, 41.7, 11.5, 8.1],
+  7:  [25.3, 51.0, 11.5, 8.1],
+  8:  [38.0, 51.0, 11.5, 8.1],
+  9:  [50.6, 51.0, 11.5, 8.1],
+  10: [63.3, 51.0, 11.5, 8.1],
+  11: [19.0, 60.3, 11.5, 8.1],
+  12: [31.7, 60.3, 11.5, 8.1],
+  13: [44.3, 60.3, 11.5, 8.1],
+  14: [56.9, 60.3, 11.5, 8.1],
+  15: [69.7, 60.3, 11.5, 8.1],
+  16: [12.6, 69.4, 11.5, 8.1],
+  17: [25.3, 69.4, 11.5, 8.1],
+  18: [38.0, 69.4, 11.5, 8.1],
+  19: [50.6, 69.4, 11.5, 8.1],
+  20: [63.3, 69.4, 11.5, 8.1],
+  21: [75.9, 69.4, 11.5, 8.1],
+  22: [30.2, 78.7, 12.8, 8.1],
+  23: [44.3, 78.7, 11.3, 8.1],
+  24: [56.9, 78.7, 14.7, 8.1],
+};
+
+/* true = mostra i riquadri in rosso, utile per controllare l'allineamento */
+const MOSTRA_CONTORNI = false;
+
+/* true = ogni casella si apre solo dal suo giorno di dicembre */
+const SBLOCCA_PER_DATA = false;
+/* ========================================================================== */
+
+
+const CHIAVE = "avvento-aperte";
+let aperte = [];
+try { aperte = JSON.parse(localStorage.getItem(CHIAVE)) || []; } catch (e) { aperte = []; }
+
+let timerAvviso;
+function mostraAvviso(testo) {
+  const el = document.getElementById("avviso");
+  el.textContent = testo;
+  el.classList.add("mostra");
+  clearTimeout(timerAvviso);
+  timerAvviso = setTimeout(() => el.classList.remove("mostra"), 2200);
+}
+
+function sbloccata(n) {
+  if (!SBLOCCA_PER_DATA) return true;
+  const oggi = new Date();
+  return oggi.getMonth() === 11 && oggi.getDate() >= n; // 11 = dicembre
+}
+
+const contenitore = document.getElementById("contenitore");
+
+for (let n = 1; n <= 24; n++) {
+  const [sx, sy, w, h] = POSIZIONE[n];
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "casella";
+  btn.setAttribute("aria-label", `Casella ${n}`);
+  btn.style.left = sx + "%";
+  btn.style.top = sy + "%";
+  btn.style.width = w + "%";
+  btn.style.height = h + "%";
+
+  if (MOSTRA_CONTORNI) btn.classList.add("contorno");
+  if (aperte.includes(n)) btn.classList.add("aperta");
+  if (!sbloccata(n)) btn.classList.add("bloccata");
+
+  btn.addEventListener("click", () => {
+    if (!sbloccata(n)) {
+      mostraAvviso(`Questa casella si apre il ${n} dicembre`);
+      return;
+    }
+    const link = (LINK[n] || "").trim();
+    if (!link) {
+      mostraAvviso("Link non ancora inserito nel codice");
+      return;
+    }
+    window.open(link, "_blank", "noopener");
+    if (!aperte.includes(n)) {
+      aperte.push(n);
+      try { localStorage.setItem(CHIAVE, JSON.stringify(aperte)); } catch (e) {}
+    }
+    btn.classList.add("aperta");
+  });
+
+  contenitore.appendChild(btn);
+}
+</script>
+</body>
+</html>
